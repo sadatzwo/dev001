@@ -1,0 +1,14 @@
+# 依存ライブラリ
+node_modules/
+
+# ビルド成果物
+dist/
+build/
+release/
+
+# OS固有のファイル
+.DS_Store
+Thumbs.db
+
+# ログファイル
+*.log
