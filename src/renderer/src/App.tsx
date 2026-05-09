@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Plus, Trash2, Calendar, RefreshCcw, Search } from 'lucide-react'
+import { Plus, Trash2, Calendar, RefreshCcw, Search, EyeOff, Eye } from 'lucide-react'
 
 interface Stock {
   code: string
@@ -15,6 +15,8 @@ declare global {
       fetchEarningsDate: (code: string) => Promise<Stock>
       updateJpxData: () => Promise<boolean>
       getAllJpxData: () => Promise<Record<string, { name: string; date: string }>>
+      saveConfig: (config: any) => Promise<boolean>
+      getConfig: () => Promise<any>
     }
   }
 }
@@ -26,6 +28,8 @@ function App() {
   const [isUpdatingJPX, setIsUpdatingJPX] = useState(false)
   const [filter, setFilter] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
+  const [hidePast, setHidePast] = useState(false)
+  const [hideUndetermined, setHideUndetermined] = useState(false)
   
   const [jpxDataCache, setJpxDataCache] = useState<Record<string, { name: string; date: string }>>({})
   const [suggestions, setSuggestions] = useState<{code: string, name: string}[]>([])
@@ -34,7 +38,30 @@ function App() {
   useEffect(() => {
     loadStocks()
     loadJpxData()
+    loadFilterConfig()
   }, [])
+
+  const loadFilterConfig = async () => {
+    const config = await window.api.getConfig()
+    if (config) {
+      if (config.hidePast !== undefined) setHidePast(config.hidePast)
+      if (config.hideUndetermined !== undefined) setHideUndetermined(config.hideUndetermined)
+    }
+  }
+
+  const toggleHidePast = async () => {
+    const next = !hidePast
+    setHidePast(next)
+    const config = await window.api.getConfig() || {}
+    await window.api.saveConfig({ ...config, hidePast: next })
+  }
+
+  const toggleHideUndetermined = async () => {
+    const next = !hideUndetermined
+    setHideUndetermined(next)
+    const config = await window.api.getConfig() || {}
+    await window.api.saveConfig({ ...config, hideUndetermined: next })
+  }
 
   const loadJpxData = async () => {
     const data = await window.api.getAllJpxData()
@@ -166,9 +193,14 @@ function App() {
     }
   }
 
+  const today = new Date().toISOString().slice(0, 10) // YYYY-MM-DD
+
   const filteredStocks = stocks.filter(s => {
     const searchFilter = normalizeSearch(filter)
-    return s.code.includes(searchFilter) || normalizeSearch(s.name).includes(searchFilter)
+    if (!(s.code.includes(searchFilter) || normalizeSearch(s.name).includes(searchFilter))) return false
+    if (hideUndetermined && (s.earningsDate === '未定' || s.earningsDate === '名称不明')) return false
+    if (hidePast && s.earningsDate !== '未定' && s.earningsDate !== '名称不明' && s.earningsDate < today) return false
+    return true
   }).sort((a, b) => {
     if (a.earningsDate === '未定') return 1
     if (b.earningsDate === '未定') return -1
@@ -251,18 +283,36 @@ function App() {
         <>
             <div className="header">
               <h1>決算発表カレンダー</h1>
-              <div style={{ position: 'relative' }}>
-                <Search 
-                  size={18} 
-                  style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} 
-                />
-                <input 
-                  type="text" 
-                  placeholder="検索..." 
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  style={{ paddingLeft: '2.5rem', width: '250px' }}
-                />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  className={`filter-toggle-btn ${hidePast ? 'active' : ''}`}
+                  onClick={toggleHidePast}
+                  title="決算発表日を過ぎた銘柄を隠す"
+                >
+                  {hidePast ? <EyeOff size={15} /> : <Eye size={15} />}
+                  発表済みを隠す
+                </button>
+                <button
+                  className={`filter-toggle-btn ${hideUndetermined ? 'active' : ''}`}
+                  onClick={toggleHideUndetermined}
+                  title="未定の銘柄を隠す"
+                >
+                  {hideUndetermined ? <EyeOff size={15} /> : <Eye size={15} />}
+                  未定を隠す
+                </button>
+                <div style={{ position: 'relative' }}>
+                  <Search 
+                    size={18} 
+                    style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} 
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="検索..." 
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    style={{ paddingLeft: '2.5rem', width: '200px' }}
+                  />
+                </div>
               </div>
             </div>
 
